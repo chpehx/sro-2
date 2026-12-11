@@ -54,12 +54,15 @@ class DirectorWindow(tk.Frame):
         tk.Button(pbar, text="Экспорт CSV", bg="#DCFCE7", command=self.export_csv).pack(side="right", padx=4)
 
         kpi_frame = ttk.Frame(self.tab_dash); kpi_frame.pack(fill="x", padx=8, pady=4)
-        self.kpi_vars = [tk.StringVar() for _ in range(4)]
-        for i, (t, bg) in enumerate(zip(["Общая выручка", "Количество сделок", "Средний чек", "Продано туров/услуг"], ["#EFF6FF", "#ECFDF5", "#FEF3C7", "#F5F3FF"])):
-            c = tk.Frame(kpi_frame, bg=bg, relief="solid", bd=1, padx=12, pady=8)
+        self.kpi_vars = [tk.StringVar() for _ in range(5)]
+        for i, (t, bg) in enumerate(zip(
+            ["Общая выручка", "Прибыль (прод. - закуп)", "Количество сделок", "Средний чек", "Продано позиций"],
+            ["#EFF6FF", "#DCFCE7", "#ECFDF5", "#FEF3C7", "#F5F3FF"],
+        )):
+            c = tk.Frame(kpi_frame, bg=bg, relief="solid", bd=1, padx=10, pady=8)
             c.pack(side="left", fill="x", expand=True, padx=4)
             tk.Label(c, text=t, bg=bg, font=("Arial", 9, "bold"), fg="#475569").pack(anchor="w")
-            tk.Label(c, textvariable=self.kpi_vars[i], bg=bg, font=("Arial", 13, "bold"), fg="#0F172A").pack(anchor="w")
+            tk.Label(c, textvariable=self.kpi_vars[i], bg=bg, font=("Arial", 12, "bold"), fg="#0F172A").pack(anchor="w")
 
         content = ttk.Frame(self.tab_dash); content.pack(fill="both", expand=True, padx=8, pady=4)
         self.chart_frame = ttk.LabelFrame(content, text="Визуализация показателей (Matplotlib)", padding=4)
@@ -67,10 +70,10 @@ class DirectorWindow(tk.Frame):
 
         right = ttk.LabelFrame(content, text="Рейтинг популярных туров и услуг", padding=6)
         right.pack(side="right", fill="y")
-        cols = ("Тур / Услуга", "Тип", "Кол-во", "Выручка (тг)")
+        cols = ("Тур / Услуга", "Тип", "Кол-во", "Выручка (тг)", "Прибыль (тг)")
         self.tree_top = ttk.Treeview(right, columns=cols, show="headings", height=16)
-        for c, w in zip(cols, [165, 55, 55, 90]):
-            self.tree_top.heading(c, text=c); self.tree_top.column(c, width=w, anchor="center" if c != "Тур / Услуга" else "w")
+        for c, w in zip(cols, [135, 46, 52, 82, 82]):
+            self.tree_top.heading(c, text=c); self.tree_top.column(c, width=w, minwidth=40, anchor="center" if c != "Тур / Услуга" else "w")
         self.tree_top.pack(fill="both", expand=True)
 
     def set_period(self, mode: str):
@@ -88,29 +91,33 @@ class DirectorWindow(tk.Frame):
             return messagebox.showwarning("Ошибка формата", "Даты должны быть в формате ГГГГ-ММ-ДД!")
         data = self.db.get_analytics(d_from, d_to)
         self.kpi_vars[0].set(f"{data['total_revenue']:,.0f} тг")
-        self.kpi_vars[1].set(f"{data['ops_count']}")
-        self.kpi_vars[2].set(f"{data['avg_check']:,.0f} тг")
-        self.kpi_vars[3].set(f"{data['total_qty']} шт")
+        self.kpi_vars[1].set(f"{data['total_profit']:,.0f} тг")
+        self.kpi_vars[2].set(f"{data['ops_count']}")
+        self.kpi_vars[3].set(f"{data['avg_check']:,.0f} тг")
+        self.kpi_vars[4].set(f"{data['total_qty']} шт")
         for r in self.tree_top.get_children():
             self.tree_top.delete(r)
         for it in data["top_items"]:
-            self.tree_top.insert("", "end", values=(it[0], it[1], it[2], f"{it[3]:,.0f}"))
+            self.tree_top.insert("", "end", values=(it[0], it[1], it[2], f"{it[3]:,.0f}", f"{it[4]:,.0f}"))
         self.draw_charts(data)
         self.load_all_ops(d_from, d_to)
 
     def draw_charts(self, data: dict):
         if self.canvas is not None:
             self.canvas.get_tk_widget().destroy()
-        fig = Figure(figsize=(7.2, 4.8), dpi=95)
+        fig = Figure(figsize=(6.65, 4.8), dpi=95)
         fig.patch.set_facecolor("#FFFFFF")
 
         ax1 = fig.add_subplot(2, 2, (1, 2))
         if data["daily"]:
             dates = [r[0][5:] for r in data["daily"]]
-            vals = [r[1] / 1000.0 for r in data["daily"]]
-            ax1.plot(dates, vals, marker="o", color="#0F766E", linewidth=2)
-            ax1.fill_between(range(len(dates)), vals, color="#CCFBF1", alpha=0.6)
-            ax1.set_title("Ежедневная выручка агентства (тыс. тг)", fontsize=9, fontweight="bold")
+            revs = [r[1] / 1000.0 for r in data["daily"]]
+            profs = [r[2] / 1000.0 for r in data["daily"]]
+            ax1.plot(dates, revs, marker="o", color="#0F766E", linewidth=2, label="Выручка")
+            ax1.fill_between(range(len(dates)), revs, color="#CCFBF1", alpha=0.55)
+            ax1.plot(dates, profs, marker="s", color="#16A34A", linewidth=2, linestyle="--", label="Прибыль")
+            ax1.set_title("Ежедневная выручка и прибыль (тыс. тг)", fontsize=9, fontweight="bold")
+            ax1.legend(fontsize=7, loc="upper left")
             ax1.tick_params(labelsize=8); ax1.grid(True, ls="--", alpha=0.4)
 
         ax2 = fig.add_subplot(2, 2, 3)
@@ -123,8 +130,15 @@ class DirectorWindow(tk.Frame):
         if data["by_cashier"]:
             names = [r[0] for r in data["by_cashier"]]
             revs = [r[2] / 1000.0 for r in data["by_cashier"]]
-            ax3.bar(names, revs, color=["#1D4ED8", "#7C3AED"][:len(names)])
-            ax3.set_title("Выручка менеджеров (тыс. тг)", fontsize=9, fontweight="bold")
+            profs = [r[3] / 1000.0 for r in data["by_cashier"]]
+            xs = list(range(len(names)))
+            w = 0.36
+            ax3.bar([x - w / 2 for x in xs], revs, width=w, color="#1D4ED8", label="Выручка")
+            ax3.bar([x + w / 2 for x in xs], profs, width=w, color="#16A34A", label="Прибыль")
+            ax3.set_xticks(xs)
+            ax3.set_xticklabels(names, fontsize=8)
+            ax3.set_title("Выручка и прибыль кассиров (тыс. тг)", fontsize=8.5, fontweight="bold")
+            ax3.legend(fontsize=7, loc="upper right")
             ax3.tick_params(labelsize=8); ax3.grid(axis="y", ls="--", alpha=0.4)
 
         fig.tight_layout(pad=1.4)
@@ -135,10 +149,10 @@ class DirectorWindow(tk.Frame):
     def export_csv(self):
         path = filedialog.asksaveasfilename(defaultextension=".csv", filetypes=[("CSV", "*.csv")], initialfile="travel_sales_report.csv")
         if path:
-            rows = self.db.list_sales(date_from=self.ent_from.get().strip(), date_to=self.ent_to.get().strip())
+            rows = self.db.list_sales_with_profit(date_from=self.ent_from.get().strip(), date_to=self.ent_to.get().strip())
             with open(path, "w", newline="", encoding="utf-8-sig") as f:
                 w = csv.writer(f, delimiter=";")
-                w.writerow(["ID", "Дата", "Турагент", "Подытог", "Скидка", "Итого", "Оплата"])
+                w.writerow(["ID", "Дата", "Турагент", "Подытог", "Скидка", "Итого (Выручка)", "Прибыль", "Оплата"])
                 w.writerows(rows)
             messagebox.showinfo("Экспорт", f"Отчёт сохранён:\n{path}")
 
@@ -146,9 +160,9 @@ class DirectorWindow(tk.Frame):
         bar = ttk.Frame(self.tab_ops, padding=8); bar.pack(fill="x")
         ttk.Label(bar, text="Все заказы за период (двойной клик открывает ваучер):", font=("Arial", 10, "bold")).pack(side="left")
         ttk.Button(bar, text="Открыть ваучер", command=self.open_op).pack(side="right")
-        cols = ("ID чека", "Дата и время", "Турагент", "Подытог", "Скидка", "Итого (тг)", "Оплата")
+        cols = ("ID чека", "Дата и время", "Турагент", "Подытог", "Скидка", "Итого (тг)", "Прибыль (тг)", "Оплата")
         self.tree_ops = ttk.Treeview(self.tab_ops, columns=cols, show="headings", height=18)
-        for c, w in zip(cols, [70, 150, 170, 95, 85, 105, 130]):
+        for c, w in zip(cols, [65, 145, 145, 88, 80, 98, 98, 120]):
             self.tree_ops.heading(c, text=c); self.tree_ops.column(c, width=w, anchor="center")
         self.tree_ops.pack(fill="both", expand=True, padx=8, pady=6)
         self.tree_ops.bind("<Double-1>", lambda e: self.open_op())
@@ -156,8 +170,8 @@ class DirectorWindow(tk.Frame):
     def load_all_ops(self, d_from, d_to):
         for r in self.tree_ops.get_children():
             self.tree_ops.delete(r)
-        for s in self.db.list_sales(date_from=d_from, date_to=d_to):
-            self.tree_ops.insert("", "end", values=(s[0], s[1], s[2], f"{s[3]:,.2f}", f"{s[4]:,.2f}", f"{s[5]:,.2f}", s[6]))
+        for s in self.db.list_sales_with_profit(date_from=d_from, date_to=d_to):
+            self.tree_ops.insert("", "end", values=(s[0], s[1], s[2], f"{s[3]:,.2f}", f"{s[4]:,.2f}", f"{s[5]:,.2f}", f"{s[6]:,.2f}", s[7]))
 
     def open_op(self):
         sel = self.tree_ops.selection()

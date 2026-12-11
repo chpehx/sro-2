@@ -71,9 +71,10 @@ def create_er_diagram(out_path):
         "PK  id : INTEGER", "    name : TEXT UNIQUE", "    description : TEXT",
     ], "#0F766E")
 
-    draw_table(450, 420, 340, "ProductsServices (Туры и Услуги)", [
+    draw_table(450, 385, 340, "ProductsServices (Туры и Услуги)", [
         "PK  id : INTEGER", "    name : TEXT NOT NULL", "    item_type : TEXT (товар/услуга)",
-        "FK  category_id -> Categories.id", "    description : TEXT", "    price : REAL NOT NULL",
+        "FK  category_id -> Categories.id", "    description : TEXT", "    purchase_price : REAL NOT NULL",
+        "    markup_pct : REAL NOT NULL", "    price : REAL NOT NULL (вычисл.)",
         "    stock : INTEGER NOT NULL", "    duration_min : INTEGER", "    image_path : TEXT", "    is_active : INTEGER",
     ], "#0F766E")
 
@@ -83,9 +84,10 @@ def create_er_diagram(out_path):
         "    total : REAL NOT NULL", "    payment_method : TEXT",
     ], "#7C3AED")
 
-    draw_table(900, 80, 330, "SaleItems (Состав заказа)", [
+    draw_table(900, 70, 330, "SaleItems (Состав заказа)", [
         "PK  id : INTEGER", "FK  sale_id -> Sales.id", "FK  product_id -> ProductsServices.id",
-        "    quantity : INTEGER NOT NULL", "    unit_price : REAL NOT NULL", "    line_total : REAL NOT NULL",
+        "    quantity : INTEGER NOT NULL", "    purchase_price : REAL NOT NULL",
+        "    unit_price : REAL NOT NULL", "    line_total : REAL NOT NULL",
     ], "#7C3AED")
 
     draw_table(900, 350, 330, "Payments (Платежи)", [
@@ -100,9 +102,9 @@ def create_er_diagram(out_path):
     draw.line([(790, 140), (900, 140)], fill="#475569", width=2)
     draw.text((830, 120), "1 : N", fill="#0F172A", font=f_lbl)
     draw.line([(790, 500), (845, 500), (845, 200), (900, 200)], fill="#475569", width=2)
-    draw.text((820, 320), "1 : N", fill="#0F172A", font=f_lbl)
+    draw.text((852, 295), "1 : N", fill="#0F172A", font=f_lbl)
     draw.line([(790, 230), (830, 230), (830, 410), (900, 410)], fill="#475569", width=2)
-    draw.text((795, 260), "1 : N", fill="#0F172A", font=f_lbl)
+    draw.text((795, 252), "1 : N", fill="#0F172A", font=f_lbl)
 
     img.save(out_path)
 
@@ -113,9 +115,9 @@ def generate_all():
     create_avatar("avatar_cashier2.png", "#7C3AED", "КК")
     create_avatar("avatar_director.png", "#B45309", "ББ")
 
-    create_card_icon("tour_antalya.png", "#EFF6FF", "#0284C7", "ТУР • АНТАЛЬЯ", "5★ All Inclusive\n7 ночей + перелёт")
-    create_card_icon("tour_dubai.png", "#FFFBEB", "#D97706", "ТУР • ДУБАЙ", "ОАЭ Marina 4★\n6 ночей + завтраки")
-    create_card_icon("tour_egypt.png", "#ECFDF5", "#059669", "ТУР • ЕГИПЕТ", "Шарм-эль-Шейх 5★\nКрасное море • 7 ночей")
+    create_card_icon("tour_antalya.png", "#EFF6FF", "#0284C7", "ТУР • АНТАЛЬЯ", "5 stars All Inclusive\n7 ночей + перелёт")
+    create_card_icon("tour_dubai.png", "#FFFBEB", "#D97706", "ТУР • ДУБАЙ", "ОАЭ Marina 4 stars\n6 ночей + завтраки")
+    create_card_icon("tour_egypt.png", "#ECFDF5", "#059669", "ТУР • ЕГИПЕТ", "Шарм-эль-Шейх 5 stars\nКрасное море • 7 ночей")
     create_card_icon("tour_europe.png", "#F5F3FF", "#6D28D9", "ЕВРОТУР 10 ДН.", "Париж • Рим •\nБарселона")
     create_card_icon("tour_istanbul.png", "#FEF2F2", "#DC2626", "ТУР • СТАМБУЛ", "Уикенд 4 дня\nКруиз по Босфору")
     create_card_icon("tour_kz_eco.png", "#F0FDF4", "#15803D", "ЭКО-ТУР • РК", "Кольсай, Каинды\nи Чарынский каньон")

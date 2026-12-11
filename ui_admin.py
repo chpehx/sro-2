@@ -1,6 +1,7 @@
 import os
 import tkinter as tk
 from tkinter import ttk, messagebox, filedialog
+from database import compute_sale_price
 from ui_profile import ProfileTab, load_tk_image, show_receipt_window
 
 
@@ -179,9 +180,9 @@ class AdminWindow(tk.Frame):
         tk.Button(bar, text="Редактировать", bg="#FEF3C7", command=self.edit_selected_product).pack(side="right", padx=4)
         tk.Button(bar, text="Архив / Актив", bg="#FEE2E2", command=self.archive_selected_product).pack(side="right", padx=4)
 
-        cols = ("ID", "Наименование", "Тип", "Категория", "Цена (тг)", "Квота мест", "Длит.(мин)", "Статус")
+        cols = ("ID", "Наименование", "Тип", "Категория", "Закуп (тг)", "Наценка %", "Цена продажи (тг)", "Квота мест", "Длит.(мин)", "Статус")
         self.tree_prods = ttk.Treeview(self.tab_products, columns=cols, show="headings", height=18)
-        for c, w in zip(cols, [40, 230, 65, 155, 85, 75, 75, 85]):
+        for c, w in zip(cols, [36, 205, 55, 130, 80, 72, 105, 68, 68, 72]):
             self.tree_prods.heading(c, text=c)
             self.tree_prods.column(c, width=w, anchor="center" if c not in ("Наименование", "Категория") else "w")
         self.tree_prods.pack(fill="both", expand=True, padx=8, pady=6)
@@ -191,7 +192,11 @@ class AdminWindow(tk.Frame):
         for r in self.tree_prods.get_children():
             self.tree_prods.delete(r)
         for p in self.db.list_products(self.ent_p_search.get(), self.cb_p_cat.get(), active_only=self.var_active_only.get()):
-            self.tree_prods.insert("", "end", values=(p[0], p[1], p[2], p[3], f"{p[5]:,.0f}", p[6], p[7], "Активен" if p[9] == 1 else "В архиве"))
+            self.tree_prods.insert("", "end", values=(
+                p[0], p[1], p[2], p[3],
+                f"{p[10]:,.0f}", f"{p[11]:g}%", f"{p[5]:,.0f}",
+                p[6], p[7], "Активен" if p[9] == 1 else "В архиве"
+            ))
 
     def edit_selected_product(self):
         sel = self.tree_prods.selection()
@@ -214,56 +219,82 @@ class AdminWindow(tk.Frame):
 
         win = tk.Toplevel(self)
         win.title("Редактирование тура/услуги" if existing else "Новый тур / услуга")
-        win.geometry("490x440")
+        win.geometry("510x520")
         win.resizable(False, False)
 
         frm = ttk.LabelFrame(win, text="Карточка тура или услуги", padding=12)
         frm.pack(fill="both", expand=True, padx=12, pady=12)
 
-        e_name, e_desc, e_price, e_stock, e_dur = tk.Entry(frm, width=34), tk.Entry(frm, width=34), tk.Entry(frm, width=34), tk.Entry(frm, width=34), tk.Entry(frm, width=34)
+        sale_price_var = tk.StringVar()
+        e_name, e_desc = tk.Entry(frm, width=34), tk.Entry(frm, width=34)
+        e_purchase, e_markup = tk.Entry(frm, width=34), tk.Entry(frm, width=34)
+        e_sale_calc = tk.Entry(frm, textvariable=sale_price_var, width=34, state="readonly", readonlybackground="#EFF6FF", fg="#0F766E", font=("Arial", 10, "bold"))
+        e_stock, e_dur = tk.Entry(frm, width=34), tk.Entry(frm, width=34)
         cb_type = ttk.Combobox(frm, values=["товар", "услуга"], state="readonly", width=32)
         cb_cat = ttk.Combobox(frm, values=[c[1] for c in cats], state="readonly", width=32)
         img_var = tk.StringVar(value=existing[8] if existing else "")
         var_active = tk.IntVar(value=existing[9] if existing else 1)
 
         for idx, (lbl, w) in enumerate([
-            ("Название:", e_name), ("Тип:", cb_type), ("Категория:", cb_cat),
-            ("Описание:", e_desc), ("Цена (тг):", e_price), ("Квота мест (товар):", e_stock), ("Длительность (мин):", e_dur),
+            ("Название:", e_name), ("Тип:", cb_type), ("Категория:", cb_cat), ("Описание:", e_desc),
+            ("Цена закупа (тг):", e_purchase), ("Наценка (%):", e_markup), ("Цена продажи (вычисл.):", e_sale_calc),
+            ("Квота мест (товар):", e_stock), ("Длительность (мин):", e_dur),
         ]):
             ttk.Label(frm, text=lbl).grid(row=idx, column=0, sticky="w", pady=4, padx=4)
             w.grid(row=idx, column=1, sticky="ew", pady=4, padx=4)
 
-        ttk.Label(frm, text="Изображение:").grid(row=7, column=0, sticky="w", pady=4, padx=4)
-        ir = ttk.Frame(frm); ir.grid(row=7, column=1, sticky="ew", pady=4)
+        ttk.Label(frm, text="Изображение:").grid(row=9, column=0, sticky="w", pady=4, padx=4)
+        ir = ttk.Frame(frm); ir.grid(row=9, column=1, sticky="ew", pady=4)
         ttk.Entry(ir, textvariable=img_var, width=24).pack(side="left")
         ttk.Button(ir, text="...", width=4, command=lambda: self._pick_img(img_var, win)).pack(side="left", padx=4)
-        ttk.Checkbutton(frm, text="Активен в продаже", variable=var_active).grid(row=8, column=1, sticky="w", pady=6)
+        ttk.Checkbutton(frm, text="Активен в продаже", variable=var_active).grid(row=10, column=1, sticky="w", pady=6)
+
+        def recalc_price(*_args):
+            try:
+                pp = float(e_purchase.get().strip().replace(",", ".") or 0)
+                mk = float(e_markup.get().strip().replace(",", ".") or 0)
+                if pp < 0 or mk < 0:
+                    sale_price_var.set("Ошибка (значение < 0)")
+                    return
+                sale_price_var.set(f"{compute_sale_price(pp, mk):,.2f} тг")
+            except ValueError:
+                sale_price_var.set("Введите корректные числа")
+
+        e_purchase.bind("<KeyRelease>", recalc_price)
+        e_markup.bind("<KeyRelease>", recalc_price)
 
         if existing:
-            e_name.insert(0, existing[1]); cb_type.set(existing[2]); cb_cat.set(existing[3])
-            e_desc.insert(0, existing[4]); e_price.insert(0, str(existing[5])); e_stock.insert(0, str(existing[6])); e_dur.insert(0, str(existing[7]))
+            e_name.insert(0, existing[1]); cb_type.set(existing[2]); cb_cat.set(existing[3]); e_desc.insert(0, existing[4])
+            e_purchase.insert(0, f"{existing[11]:g}"); e_markup.insert(0, f"{existing[12]:g}")
+            e_stock.insert(0, str(existing[6])); e_dur.insert(0, str(existing[7]))
         else:
-            cb_type.current(0); cb_cat.current(0); e_stock.insert(0, "15"); e_dur.insert(0, "0")
+            cb_type.current(0); cb_cat.current(0)
+            e_purchase.insert(0, "100000"); e_markup.insert(0, "20")
+            e_stock.insert(0, "15"); e_dur.insert(0, "0")
+        recalc_price()
 
         def save():
             name = e_name.get().strip()
             if not name:
                 return messagebox.showwarning("Ошибка", "Укажите название!", parent=win)
             try:
-                price, stock, dur = float(e_price.get().strip()), int(e_stock.get().strip() or 0), int(e_dur.get().strip() or 0)
-                if price < 0 or stock < 0 or dur < 0:
+                pp = float(e_purchase.get().strip().replace(",", "."))
+                mk = float(e_markup.get().strip().replace(",", ".") or 0)
+                stock = int(e_stock.get().strip() or 0)
+                dur = int(e_dur.get().strip() or 0)
+                if pp < 0 or mk < 0 or stock < 0 or dur < 0:
                     raise ValueError
             except ValueError:
-                return messagebox.showwarning("Ошибка", "Цена, квота и длительность должны быть >= 0!", parent=win)
+                return messagebox.showwarning("Ошибка", "Цена закупа, наценка, квота и длительность должны быть >= 0!", parent=win)
             cat_id = next(c[0] for c in cats if c[1] == cb_cat.get())
             if existing:
-                self.db.update_product(existing[0], name, cb_type.get(), cat_id, e_desc.get().strip(), price, stock, dur, img_var.get().strip(), var_active.get())
+                self.db.update_product(existing[0], name, cb_type.get(), cat_id, e_desc.get().strip(), pp, mk, stock, dur, img_var.get().strip(), var_active.get())
             else:
-                self.db.add_product(name, cb_type.get(), cat_id, e_desc.get().strip(), price, stock, dur, img_var.get().strip(), var_active.get())
+                self.db.add_product(name, cb_type.get(), cat_id, e_desc.get().strip(), pp, mk, stock, dur, img_var.get().strip(), var_active.get())
             self.load_products(); win.destroy()
             messagebox.showinfo("Успех", "Позиция сохранена!")
 
-        tk.Button(frm, text="Сохранить", bg="#1E3A8A", fg="white", font=("Arial", 10, "bold"), command=save, width=18).grid(row=9, column=0, columnspan=2, pady=10)
+        tk.Button(frm, text="Сохранить", bg="#1E3A8A", fg="white", font=("Arial", 10, "bold"), command=save, width=18).grid(row=11, column=0, columnspan=2, pady=10)
 
     def build_cats_tab(self):
         top = ttk.Frame(self.tab_cats, padding=8); top.pack(fill="x")
